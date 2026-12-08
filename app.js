@@ -102,6 +102,34 @@ document.addEventListener('DOMContentLoaded', function() {
 //         showError('Failed to load filter options. Please refresh the page.');
 //     }
 // }
+// Compare Guardium versions segment by segment, newest first when used as sort(compareVersionsDesc).
+// Numeric segments compare as numbers (12.10 > 12.2), 'x' placeholder outranks any number
+// (12.x.* sits above 12.2.2, as before), 'pNNN' compares by its number (p1000 > p999),
+// and a shorter version ranks below a longer one with the same prefix (12.2 < 12.2.1).
+function versionSegmentKey(seg) {
+    if (/^\d+$/.test(seg)) return [1, parseInt(seg, 10), ''];
+    if (/^x$/i.test(seg)) return [2, 0, ''];
+    const p = /^p(\d+)$/i.exec(seg);
+    if (p) return [3, parseInt(p[1], 10), ''];
+    return [0, 0, seg];
+}
+
+function compareVersionsDesc(a, b) {
+    const sa = String(a).split('.');
+    const sb = String(b).split('.');
+    const n = Math.max(sa.length, sb.length);
+    for (let i = 0; i < n; i++) {
+        if (i >= sa.length) return 1;   // a is shorter, so lower, so after b
+        if (i >= sb.length) return -1;
+        const ka = versionSegmentKey(sa[i]);
+        const kb = versionSegmentKey(sb[i]);
+        if (ka[0] !== kb[0]) return kb[0] - ka[0];
+        if (ka[1] !== kb[1]) return kb[1] - ka[1];
+        if (ka[2] !== kb[2]) return kb[2].localeCompare(ka[2]);
+    }
+    return 0;
+}
+
 async function loadFilterOptions() {
 
     try {
@@ -121,8 +149,7 @@ async function loadFilterOptions() {
                     p => p.guardium_version
                 )
             )]
-            .sort()
-            .reverse();
+            .sort(compareVersionsDesc);
 
         const platforms =
             [...new Set(
